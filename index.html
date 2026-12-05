@@ -123,6 +123,12 @@ input[type=number]{-moz-appearance:textfield}
 .irow b{font-size:13.5px;font-weight:800}
 .irow small{display:inline;margin:0 6px 0 0;font-size:11px;color:var(--muted)}
 .irow button{background:none;border:0;color:var(--violet);font-family:inherit;font-weight:700;font-size:12px}
+.row button[data-e]{color:var(--violet)}
+.incard .catpill{margin-inline-start:auto}
+#incdlg[open]{display:flex;flex-direction:column;overflow:hidden}
+#incdlg form{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
+#inclist{flex:1;min-height:0;overflow:auto}
+#incdlg .newcat,#incdlg .day,#incdlg .btns{flex:0 0 auto}
 #catdlg[open]{display:flex;flex-direction:column;overflow:hidden}
 #catdlg form{display:flex;flex-direction:column;flex:1;min-height:0;overflow:hidden}
 #catlist{flex:1;min-height:0;overflow:auto}
@@ -136,7 +142,7 @@ input[type=number]{-moz-appearance:textfield}
 <button id="gear" class="gear" aria-label="الإعدادات"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-1.7-1L15 3.5h-4L10.6 6a7 7 0 0 0-1.7 1l-2.4-1-2 3.4 2 1.6a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 1.7 1l.4 2.5h4l.4-2.5a7 7 0 0 0 1.7-1l2.4 1 2-3.4z"/></svg></button></div>
 <main>
 <section class="view on" id="v_home">
-<div class="incard"><label for="inc1">دخل الشهر</label><input id="inc1" type="number" inputmode="decimal" step="any" min="0" placeholder="0"></div>
+<div class="incard tap" id="incopen"><label>الدخل الشهري</label><input id="inctot2" readonly value="0" inputmode="none"><span class="catpill">تعديل</span></div>
 <div class="tiles">
 <div class="tile inc"><div class="lab">إجمالي الدخل</div><div class="num" id="inctotv">0</div></div>
 <div class="tile out"><div class="lab">المصروف</div><div class="num" id="spentv">0</div></div>
@@ -182,6 +188,20 @@ input[type=number]{-moz-appearance:textfield}
 <div class="btns"><button type="button" class="s" id="bk_exp">تصدير</button><button type="button" class="p" id="bk_imp">استيراد</button></div>
 <div class="btns"><button class="p" type="submit">تم</button></div>
 </form></dialog>
+<dialog id="incdlg"><form method="dialog" id="if">
+<div class="grab"></div>
+<h2>الدخل</h2>
+<div id="inclist"></div>
+<div id="incform" style="display:none">
+<label>الاسم</label><input id="in_name" maxlength="30" autocomplete="off" placeholder="مثال: المرتب">
+<label>المبلغ</label><input id="in_amt" type="number" inputmode="decimal" step="any" min="0" placeholder="0">
+<label>يوم الشهر</label><input id="in_day" type="number" inputmode="numeric" min="1" max="31" placeholder="1">
+<div class="btns"><button type="button" class="s" id="inc_cancel">إلغاء</button><button type="button" class="p" id="inc_save">حفظ</button></div>
+</div>
+<button type="button" class="newcat" id="inc_add">+ أضف دخل</button>
+<div class="day"><span>إجمالي الدخل</span><span id="in_total">0</span></div>
+<div class="btns"><button class="p" type="submit">تم</button></div>
+</form></dialog>
 <dialog id="catdlg"><form method="dialog" id="cf">
 <div class="grab"></div>
 <h2>الفئات</h2>
@@ -208,11 +228,21 @@ const ym=d=>d.slice(0,7);
 const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0');
 const store=()=>localStorage.setItem('items',JSON.stringify(items));
 
-const incs=()=>JSON.parse(localStorage.getItem('inc')||'{}');
-function monthInc(k){const m=incs()[k]||{};if(m.d!==undefined&&m.d!=='')return Number(m.d)||0;return Number(m.d15||0)+Number(m.d18||0)+Number(m.d25||0)}
-function renderInc(tot){const k=key(view),inc=monthInc(k),el=$('inc1');if(document.activeElement!==el)el.value=inc?String(inc):'';$('inctot').value=fmt(inc);$('rem').value=fmt(inc-tot);$('rem').classList.toggle('neg',(inc-tot)<0);paint(inc,tot)}
+const INC_KEY='inc2';
+const iid=()=>Date.now().toString(36)+'-'+Math.random().toString(16).slice(2,8);
+let incomes=JSON.parse(localStorage.getItem(INC_KEY)||'null');
+if(!Array.isArray(incomes)){
+  // migrate any income already saved on this device into one entry; the app seeds nothing
+  const old=JSON.parse(localStorage.getItem('inc')||'{}');
+  const m=old[key(view)]||Object.values(old)[0]||null;
+  const tot=m?(Number(m.d||0)||(Number(m.d15||0)+Number(m.d18||0)+Number(m.d25||0))):0;
+  incomes=tot>0?[{id:iid(),name:'دخل الشهر',amount:tot,day:1}]:[];
+  localStorage.setItem(INC_KEY,JSON.stringify(incomes));
+}
+const saveIncomes=()=>localStorage.setItem(INC_KEY,JSON.stringify(incomes));
+const incTotal=()=>incomes.reduce((a,i)=>a+(Number(i.amount)||0),0);
+function renderInc(tot){const inc=incTotal();$('inctot2').value=fmt(inc);$('inctot').value=fmt(inc);$('rem').value=fmt(inc-tot);$('rem').classList.toggle('neg',(inc-tot)<0);paint(inc,tot)}
 function paint(inc,tot){const rem=inc-tot,pc=inc>0?Math.min(100,Math.round(tot/inc*100)):0,b=$('rembig');b.textContent=fmt(rem);b.classList.toggle('neg',rem<0);$('inctotv').textContent=fmt(inc);$('spentv').textContent=fmt(tot);const C=314.16,r=$('ring');r.style.strokeDasharray=C;r.style.strokeDashoffset=C*(1-pc/100);$('ringpct').textContent=pc+'%';$('leftnote').textContent=pc>=100?'الدخل خلص كله':'فاضل '+(100-pc)+'% من الدخل'}
-$('inc1').addEventListener('input',e=>{const a=incs(),k=key(view);a[k]=a[k]||{};a[k].d=e.target.value;delete a[k].d15;delete a[k].d18;delete a[k].d25;localStorage.setItem('inc',JSON.stringify(a));render()});
 function render(){
   const k=key(view);
   const cur=items.filter(i=>!i.deleted&&ym(i.spent_on)===k);
@@ -288,6 +318,28 @@ $('f').onsubmit=(ev)=>{
   store();render();
   $('dlg').close();
 };
+let editing=null;
+function renderIncomes(){
+  $('inclist').innerHTML=incomes.length?incomes.map(i=>`<div class="row"><div>${esc(i.name)}<small>يوم ${i.day} من الشهر</small></div><div><span class="amt">${fmt(i.amount)}</span><button type="button" data-e="${i.id}">تعديل</button><button type="button" data-x="${i.id}">حذف</button></div></div>`).join(''):'<div class="empty">مفيش دخل مسجل</div>';
+  $('in_total').textContent=fmt(incTotal());
+}
+$('incopen').onclick=()=>{editing=null;$('incform').style.display='none';renderIncomes();$('incdlg').showModal();setTimeout(()=>{try{document.activeElement.blur()}catch(e){}},0)};
+$('inc_add').onclick=()=>{editing=null;$('in_name').value='';$('in_amt').value='';$('in_day').value='';$('incform').style.display='block';$('in_name').focus()};
+$('inc_cancel').onclick=()=>{editing=null;$('incform').style.display='none'};
+$('inclist').onclick=e=>{const t=e.target;const id=t.dataset.e||t.dataset.x;if(!id)return;const it=incomes.find(x=>x.id===id);if(!it)return;
+  if(t.dataset.x){if(!confirm('تحذف «'+it.name+'»؟'))return;incomes=incomes.filter(x=>x.id!==id);saveIncomes();renderIncomes();render();return}
+  editing=id;$('in_name').value=it.name;$('in_amt').value=it.amount;$('in_day').value=it.day;$('incform').style.display='block';$('in_name').focus()};
+$('inc_save').onclick=()=>{
+  const name=$('in_name').value.trim()||'دخل';
+  const amount=parseFloat($('in_amt').value);
+  if(!(amount>0)){alert('اكتب المبلغ');return}
+  const day=parseInt($('in_day').value,10);
+  if(!(day>=1&&day<=31)){alert('اكتب يوم الشهر من 1 لـ 31');return}
+  if(editing){const it=incomes.find(x=>x.id===editing);if(it){it.name=name;it.amount=amount;it.day=day}}
+  else incomes.push({id:iid(),name:name,amount:amount,day:day});
+  incomes.sort((a,b)=>a.day-b.day);saveIncomes();editing=null;$('incform').style.display='none';renderIncomes();render();
+};
+
 $('list').onclick=e=>{const id=e.target.dataset.d;if(!id)return;if(!confirm('تحذف المصروف ده؟'))return;const i=items.find(x=>x.id===id);i.deleted=true;i.dirty=true;i.updated_at=now();store();render()};
 function show(v){document.querySelectorAll('.view').forEach(e=>e.classList.toggle('on',e.id==='v_'+v));document.querySelectorAll('.tab[data-v]').forEach(e=>e.classList.toggle('on',e.dataset.v===v));scrollTo(0,0)}
 document.querySelectorAll('.tab[data-v]').forEach(b=>b.onclick=()=>show(b.dataset.v));
@@ -296,8 +348,8 @@ $('prev').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);ren
 $('next').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);render()};
 const openSet=()=>{$('set').showModal()};
 $('tabset').onclick=openSet;$('gear').onclick=openSet;
-$('bk_exp').onclick=()=>{$('bk').value=JSON.stringify({app:'hisab',items:items,inc:incs(),cats:CATS});$('bk').select();try{document.execCommand('copy')}catch(e){}alert('النسخة اتنسخت. الصقها في التطبيق التاني')};
-$('bk_imp').onclick=()=>{let o=null;try{o=JSON.parse($('bk').value)}catch(e){}if(!o||!Array.isArray(o.items))return alert('النص مش صح');const m={};items.forEach(i=>m[i.id]=i);let n=0;o.items.forEach(i=>{if(!i||!i.id||!i.spent_on)return;const c=m[i.id];if(!c||String(i.updated_at||'')>=String(c.updated_at||'')){m[i.id]=i;n++}});items=Object.values(m);const a=incs();Object.keys(o.inc||{}).forEach(k=>{if(!a[k]||!Object.keys(a[k]).length)a[k]=o.inc[k]});localStorage.setItem('inc',JSON.stringify(a));if(Array.isArray(o.cats)&&o.cats.length){CATS=o.cats.slice();saveCats();renderChips()}store();render();alert('اتضاف '+n+' مصروف')};
+$('bk_exp').onclick=()=>{$('bk').value=JSON.stringify({app:'hisab',items:items,incomes:incomes,cats:CATS});$('bk').select();try{document.execCommand('copy')}catch(e){}alert('النسخة اتنسخت. الصقها في التطبيق التاني')};
+$('bk_imp').onclick=()=>{let o=null;try{o=JSON.parse($('bk').value)}catch(e){}if(!o||!Array.isArray(o.items))return alert('النص مش صح');const m={};items.forEach(i=>m[i.id]=i);let n=0;o.items.forEach(i=>{if(!i||!i.id||!i.spent_on)return;const c=m[i.id];if(!c||String(i.updated_at||'')>=String(c.updated_at||'')){m[i.id]=i;n++}});items=Object.values(m);if(Array.isArray(o.incomes)&&o.incomes.length){incomes=o.incomes.slice();saveIncomes()}if(Array.isArray(o.cats)&&o.cats.length){CATS=o.cats.slice();saveCats();renderChips()}store();render();alert('اتضاف '+n+' مصروف')};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 renderChips();render();
 (function(){try{var q=new URLSearchParams(location.search);
